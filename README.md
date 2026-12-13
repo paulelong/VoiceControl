@@ -1,0 +1,46 @@
+# VoiceControl
+
+Push-to-talk voice conversations with the Claude Code agents running in [herdr](https://herdr.dev).
+Hold a key and talk. Your words go to the Claude agent focused in herdr, and Claude's reply is read back to you as a short spoken summary.
+
+Everything runs locally: faster-whisper on the GPU for listening and Kokoro for speaking. Summaries use the `claude` CLI (Haiku) with your existing login.
+
+## Setup
+
+```powershell
+winget install astral-sh.uv
+uv sync            # installs Python 3.12 and the dependencies
+.\run.ps1          # first run downloads the Whisper model (~1.6 GB) and Kokoro (~330 MB)
+```
+
+Run it in its own herdr pane so you can see what was heard and said. When that pane is focused, the bridge keeps talking to the last agent you used.
+
+## Using it
+
+Hold **Right Alt** (configurable in `config.toml`), speak, release. A rising beep means recording started and a falling beep means it stopped. Press the key while it's talking to cut it off.
+
+| Say | Does |
+|---|---|
+| *anything else* | Sent to Claude as a prompt |
+| "switch to studio streamer" / "talk to RME timing" | Pin a different agent (fuzzy-matched against folder and tab title) |
+| "follow focus" | Go back to the agent focused in herdr |
+| "stop" / "cancel" | Interrupt Claude (Esc) |
+| "quiet" | Stop talking |
+| "repeat" / "what did Claude say" | Repeat the last thing spoken |
+| "read it all" | Read the full last reply (code omitted) |
+| "status" / "which agent" | Say which agent is targeted and its state |
+| "list agents" | Read the agent list |
+
+When Claude stops for an approval or a question, the bridge reads out the choices. Answer with "yes", "always", "no", "option two", or the option's name.
+
+## Configuration
+
+`config.toml` controls the hotkey, the Whisper model and vocabulary hints, the Kokoro voice and speed, whether replies are summarized, and the turn timeout.
+To read replies verbatim (with code stripped) instead of summarizing, set `speech.summarize = false`.
+
+## Testing pieces
+
+```powershell
+uv run python -m voicecontrol.tts "hello there"     # speak
+uv run python -m voicecontrol.stt sample.wav        # transcribe a 16 kHz mono wav
+```

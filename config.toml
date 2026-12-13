@@ -1,0 +1,34 @@
+# VoiceControl configuration
+
+[hotkey]
+# Hold to talk. One key name or a list; any pynput Key name (alt_r, ctrl_r, f9, pause, ...) or a single character.
+push_to_talk = ["alt_r", "alt_gr"]  # Right Alt (reported as AltGr on some layouts)
+
+[audio]
+# Device index or name substring; empty = system default. List with: .\run.ps1 --list-devices
+# Over Remote Desktop, enable microphone redirection ("Record from this computer") to use the client mic.
+input_device = "BRIO"
+output_device = ""
+
+[stt]
+model = "large-v3-turbo"
+device = "cuda"          # "cuda" or "cpu" (falls back to cpu automatically if CUDA fails)
+compute_type = "float16" # "int8" on cpu
+language = "en"
+# Words Whisper should expect: project names, gear, jargon.
+vocabulary = "Claude, herdr, StudioStreamer, StudioBuild, HomeNetwork, PreSonus, StudioLive, RME, Soundcraft, Netgear, AVB, Dante"
+
+[tts]
+voice = "af_heart"
+speed = 1.1
+
+[speech]
+# Rewrite replies into short spoken summaries with Haiku (via the `claude` CLI). false = read prose with code stripped.
+summarize = true
+summary_model = "haiku"
+max_sentences = 3
+summary_timeout_s = 30
+
+[agent]
+# Longest a single turn may run before we stop waiting (ms).
+turn_timeout_ms = 1800000

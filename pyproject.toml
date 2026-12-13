@@ -1,0 +1,22 @@
+[project]
+name = "voicecontrol"
+version = "0.1.0"
+description = "Push-to-talk voice conversations with Claude Code agents running in herdr"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "faster-whisper>=1.1",
+    "nvidia-cublas-cu12==12.4.5.8; sys_platform == 'win32'",
+    "nvidia-cudnn-cu12>=9.1,<9.6; sys_platform == 'win32'",
+    "kokoro-onnx>=0.4",
+    "sounddevice>=0.5",
+    "numpy",
+    "pynput>=1.7",
+    "rapidfuzz>=3",
+]
+
+[project.scripts]
+voicecontrol = "voicecontrol.main:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
