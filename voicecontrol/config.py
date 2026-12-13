@@ -14,7 +14,8 @@ DEFAULTS = {
         "language": "en",
         "vocabulary": "Claude, herdr",
     },
-    "tts": {"voice": "af_heart", "speed": 1.1},
+    "tts": {"voice": "af_heart", "speed": 1.1, "per_agent": True},
+    "voices": {},
     "speech": {"summarize": True, "summary_model": "haiku", "max_sentences": 3, "summary_timeout_s": 30},
     "agent": {"turn_timeout_ms": 1_800_000},
 }

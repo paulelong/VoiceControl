@@ -28,10 +28,15 @@ Hold **Right Alt** (configurable in `config.toml`), speak, release. A rising bee
 | "quiet" | Stop talking |
 | "repeat" / "what did Claude say" | Repeat the last thing spoken |
 | "read it all" | Read the full last reply (code omitted) |
+| "change voice" / "use the George voice" | Give this agent a different voice |
 | "status" / "which agent" | Say which agent is targeted and its state |
 | "list agents" | Read the agent list |
 
 When Claude stops for an approval or a question, the bridge reads out the choices. Answer with "yes", "always", "no", "option two", or the option's name.
+
+## Voices
+
+Each Claude conversation gets its own English Kokoro voice, so you can tell who's talking. Assignments are kept in `voices.json`, and no two open agents share a voice. The bridge's own messages use `tts.voice`. Pin a voice to a project in the `[voices]` table of `config.toml`, or set `tts.per_agent = false` to use one voice for everything.
 
 ## Configuration
 

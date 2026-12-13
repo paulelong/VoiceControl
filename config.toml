@@ -19,8 +19,17 @@ language = "en"
 vocabulary = "Claude, herdr, StudioStreamer, StudioBuild, HomeNetwork, PreSonus, StudioLive, RME, Soundcraft, Netgear, AVB, Dante"
 
 [tts]
-voice = "af_heart"
+voice = "af_heart"   # the bridge's own voice (status, errors)
 speed = 1.1
+# Give each Claude conversation its own voice (remembered in voices.json). Say "change voice" or "use the George voice" to pick another.
+per_agent = true
+
+[voices]
+# Pin a voice by folder, tab title or agent name (case-insensitive substring). English voices:
+#   American female: af_bella af_nicole af_aoede af_kore af_sarah af_sky af_nova af_alloy af_jessica af_river af_heart
+#   American male:   am_michael am_fenrir am_puck am_echo am_eric am_liam am_onyx am_adam
+#   British female:  bf_emma bf_isabella bf_alice bf_lily      British male: bm_george bm_fable bm_lewis bm_daniel
+# StudioStreamer = "bm_george"
 
 [speech]
 # Rewrite replies into short spoken summaries with Haiku (via the `claude` CLI). false = read prose with code stripped.

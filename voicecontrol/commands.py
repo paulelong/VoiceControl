@@ -16,6 +16,8 @@ class Command:
 
 
 PATTERNS = [
+    (r"(?:use|try) (?:the )?([\w-]+) voice", "voice"),
+    (r"(?:change|switch|new|different|another|next) (?:the |your |a )?voice", "voice"),
     (r"(?:switch|talk|go|change) to (?:the )?(.+?)(?: agent)?", "switch"),
     (r"follow (?:the )?focus", "follow"),
     (r"(?:stop|cancel|interrupt)(?: claude| that| it)?", "interrupt"),
@@ -32,7 +34,8 @@ def normalize(text: str) -> str:
 
 
 def parse(text: str) -> Command | None:
-    norm = normalize(text)
+    norm = re.sub(r"\b(?:please|thanks|thank you|okay|ok|hey claude)\b", " ", normalize(text))
+    norm = re.sub(r"\s+", " ", norm).strip()
     for pattern, name in PATTERNS:
         if m := re.fullmatch(pattern, norm):
             return Command(name, m.group(1) if m.groups() else "")

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from pynput import keyboard
 
-from . import audio, commands, config, herdr, transcript
+from . import audio, commands, config, herdr, transcript, voices
 from .speakable import Speakable, strip_markdown
 from .stt import Transcriber
 from .tts import Speaker
@@ -59,8 +59,11 @@ class App:
         self.pending: dict[str, PendingDialog] = {}
         self.pinned: str | None = None
         self.last_target: dict | None = None
+        self.voices = voices.VoiceBook(cfg["tts"]["voice"], cfg["voices"]) if cfg["tts"]["per_agent"] else None
         self.last_reply = ""
+        self.last_reply_voice: str | None = None
         self.last_spoken = ""
+        self.last_voice: str | None = None
 
     # --- hotkey -----------------------------------------------------------------------
 
@@ -81,16 +84,19 @@ class App:
 
     # --- speech -----------------------------------------------------------------------
 
-    def say(self, text: str) -> None:
+    def say(self, text: str, voice: str | None = None) -> None:
         if not text:
             return
         with self.speak_lock:
             # A background agent may finish while you're talking; don't speak over the mic.
             while self.recording:
                 time.sleep(0.1)
-            log.info("🔊 %s", text)
-            self.last_spoken = text
-            self.speaker.say(text)
+            log.info("🔊 %s%s", f"[{voice}] " if voice else "", text)
+            self.last_spoken, self.last_voice = text, voice
+            self.speaker.say(text, voice)
+
+    def voice_of(self, agent: dict) -> str | None:
+        return self.voices.voice_for(agent, herdr.claude_agents()) if self.voices else None
 
     def label(self, agent: dict) -> str:
         """Name the agent when it isn't the one you're currently talking to."""
@@ -158,7 +164,16 @@ class App:
                 return
             self.pinned = agent["pane_id"]
             self.last_target = agent
-            self.say(f"Now talking to {commands.describe(agent)}.")
+            self.say(f"Now talking to {commands.describe(agent)}.", self.voice_of(agent))
+        elif cmd.name == "voice":
+            if not self.voices:
+                self.say("Per-agent voices are turned off in the config.")
+            elif not agent:
+                self.say("No agent selected.")
+            elif voice := self.voices.change(agent, herdr.claude_agents(), cmd.arg):
+                self.say(f"I'm {voices.display_name(voice)}. How's this?", voice)
+            else:
+                self.say(f"I don't have a voice called {cmd.arg}.")
         elif cmd.name == "follow":
             self.pinned = None
             self.say("Following the focused agent.")
@@ -170,9 +185,12 @@ class App:
         elif cmd.name == "quiet":
             self.player.stop()
         elif cmd.name == "repeat":
-            self.say(self.last_spoken or "There's nothing to repeat yet.")
+            self.say(self.last_spoken or "There's nothing to repeat yet.", self.last_voice)
         elif cmd.name == "read_all":
-            self.say(strip_markdown(self.last_reply) if self.last_reply else "There's no reply yet.")
+            if self.last_reply:
+                self.say(strip_markdown(self.last_reply), self.last_reply_voice)
+            else:
+                self.say("There's no reply yet.")
         elif cmd.name == "status":
             if agent:
                 pin = "pinned" if self.pinned else "following focus"
@@ -222,19 +240,20 @@ class App:
             texts = transcript.wait_for_reply(path, 0)[-1:] if path else []
         else:
             texts = transcript.wait_for_reply(path, offset)
+        voice = self.voice_of(agent)
         if not texts:
-            self.say(f"{self.label(agent)}Claude finished, but I couldn't find a reply.")
+            self.say(f"{self.label(agent)}Claude finished, but I couldn't find a reply.", voice)
             return
-        self.last_reply = "\n\n".join(texts)
+        self.last_reply, self.last_reply_voice = "\n\n".join(texts), voice
         spoken = self.label(agent) + self.speakable.reply(self.last_reply)
         # Free the agent before speaking so you can follow up while the reply is still playing.
         self.active.discard(agent["pane_id"])
-        self.say(spoken)
+        self.say(spoken, voice)
 
     def announce_dialog(self, agent: dict, path: Path | None, offset: int) -> None:
         screen = herdr.read(agent["pane_id"], "visible")
         self.pending[agent["pane_id"]] = PendingDialog(agent, commands.dialog_options(screen), path, offset)
-        self.say(self.label(agent) + self.speakable.dialog(screen))
+        self.say(self.label(agent) + self.speakable.dialog(screen), self.voice_of(agent))
 
     def answer_dialog(self, pane: str, keys: list[str]) -> None:
         pending = self.pending.pop(pane)

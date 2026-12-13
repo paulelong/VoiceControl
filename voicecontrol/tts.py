@@ -42,8 +42,10 @@ class Speaker:
         self.speed = cfg["speed"]
         self.player = player
 
-    def say(self, text: str) -> bool:
+    def say(self, text: str, voice: str | None = None) -> bool:
         """Speak text, blocking until finished. Returns False if interrupted."""
+        voice = voice or self.voice
+        lang = "en-gb" if voice.startswith("b") else "en-us"
         self.player.reset()
         clips: queue.Queue = queue.Queue(maxsize=2)
 
@@ -51,7 +53,7 @@ class Speaker:
             for sentence in split_sentences(text):
                 if self.player._stopped.is_set():
                     break
-                samples, rate = self.kokoro.create(sentence, voice=self.voice, speed=self.speed, lang="en-us")
+                samples, rate = self.kokoro.create(sentence, voice=voice, speed=self.speed, lang=lang)
                 clips.put((samples, rate))
             clips.put(None)
 
