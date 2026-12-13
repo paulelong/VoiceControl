@@ -72,7 +72,7 @@ class App:
             return
         self.recording = True
         self.player.stop()  # barge-in
-        audio.earcon(audio.EARCON_START)
+        self.player.earcon(audio.EARCON_START)
         self.recorder.start()
 
     def on_release(self, key) -> None:
@@ -80,7 +80,7 @@ class App:
             return
         self.recording = False
         self.utterances.put(self.recorder.stop())
-        audio.earcon(audio.EARCON_STOP)
+        self.player.earcon(audio.EARCON_STOP)
 
     # --- speech -----------------------------------------------------------------------
 
@@ -143,7 +143,7 @@ class App:
             self.run_command(cmd, agent)
             return
         if not agent:
-            audio.earcon(audio.EARCON_ERROR)
+            self.player.earcon(audio.EARCON_ERROR)
             self.say("No Claude agent is focused in herdr.")
             return
         if pane in self.pending:

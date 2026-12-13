@@ -66,26 +66,53 @@ def resample(samples: np.ndarray, src: int, dst: int) -> np.ndarray:
 
 
 class Player:
-    """Plays one clip at a time; stop() interrupts immediately (barge-in)."""
+    """One output stream kept open for the whole session, playing silence when idle.
+
+    Opening a stream per clip lets drivers (notably Remote Desktop audio) swallow the
+    start of each clip while they spin up. stop() interrupts immediately (barge-in).
+    """
+
+    RATE = 24_000
 
     def __init__(self):
         self._stopped = threading.Event()
+        self._cond = threading.Condition()
+        self._buffer = np.zeros(0, dtype=np.float32)
+        self._stream = sd.OutputStream(samplerate=self.RATE, channels=1, dtype="float32", callback=self._callback)
+        self._stream.start()
+
+    def _callback(self, outdata, frames, time_info, status) -> None:
+        with self._cond:
+            n = min(frames, self._buffer.size)
+            outdata[:n, 0] = self._buffer[:n]
+            outdata[n:, 0] = 0
+            self._buffer = self._buffer[n:]
+            if n and not self._buffer.size:
+                self._cond.notify_all()
+
+    def _enqueue(self, samples: np.ndarray, sample_rate: int) -> None:
+        with self._cond:
+            self._buffer = np.concatenate([self._buffer, resample(samples.astype(np.float32), sample_rate, self.RATE)])
 
     def play(self, samples: np.ndarray, sample_rate: int) -> bool:
         """Blocks until done. Returns False if interrupted."""
         if self._stopped.is_set():
             return False
-        sd.play(samples, sample_rate)
-        stream = sd.get_stream()
-        while stream.active:
-            if self._stopped.wait(0.05):
-                sd.stop()
-                return False
-        return True
+        self._enqueue(samples, sample_rate)
+        with self._cond:
+            while self._buffer.size and not self._stopped.is_set():
+                self._cond.wait(0.05)
+        return not self._stopped.is_set()
+
+    def earcon(self, samples: np.ndarray) -> None:
+        """Short cue; doesn't block and ignores the stopped state."""
+        self._enqueue(samples, self.RATE)
 
     def stop(self) -> None:
         self._stopped.set()
-        sd.stop()
+        with self._cond:
+            self._buffer = np.zeros(0, dtype=np.float32)
+            self._cond.notify_all()
 
     def reset(self) -> None:
         self._stopped.clear()
@@ -104,6 +131,3 @@ EARCON_START = _tone([660, 880])
 EARCON_STOP = _tone([880, 660])
 EARCON_ERROR = _tone([300, 220], dur=0.12)
 
-
-def earcon(samples: np.ndarray) -> None:
-    sd.play(samples, 24_000)
