@@ -54,10 +54,11 @@ class App:
         self.utterances: queue.Queue = queue.Queue()
         self.recording = False
         self.speak_lock = threading.Lock()
-        self.turn_active = threading.Event()
+        # Turns run per agent, so a long task in one pane doesn't block talking to another.
+        self.active: set[str] = set()
+        self.pending: dict[str, PendingDialog] = {}
         self.pinned: str | None = None
         self.last_target: dict | None = None
-        self.pending: PendingDialog | None = None
         self.last_reply = ""
         self.last_spoken = ""
 
@@ -83,17 +84,27 @@ class App:
     def say(self, text: str) -> None:
         if not text:
             return
-        log.info("🔊 %s", text)
-        self.last_spoken = text
         with self.speak_lock:
+            # A background agent may finish while you're talking; don't speak over the mic.
+            while self.recording:
+                time.sleep(0.1)
+            log.info("🔊 %s", text)
+            self.last_spoken = text
             self.speaker.say(text)
+
+    def label(self, agent: dict) -> str:
+        """Name the agent when it isn't the one you're currently talking to."""
+        focused = herdr.focused_claude()
+        current = self.pinned or (focused or self.last_target or {}).get("pane_id")
+        return "" if agent["pane_id"] == current else f"From {commands.describe(agent)}: "
 
     # --- targeting ----------------------------------------------------------------------
 
     def target(self) -> dict | None:
         if self.pinned:
             try:
-                return herdr.get(self.pinned)
+                self.last_target = herdr.get(self.pinned)
+                return self.last_target
             except herdr.HerdrError:
                 self.say("The pinned agent is gone. Following focus again.")
                 self.pinned = None
@@ -117,24 +128,28 @@ class App:
             return
         log.info("🎤 %s", text)
 
-        if self.pending:
-            self.answer_dialog(text)
+        agent = self.target()
+        pane = agent["pane_id"] if agent else None
+        if pane in self.pending and (keys := commands.answer_keys(text, self.pending[pane].options)):
+            self.answer_dialog(pane, keys)
             return
         if cmd := commands.parse(text):
-            self.run_command(cmd)
+            self.run_command(cmd, agent)
             return
-        if self.turn_active.is_set():
-            self.say("Claude is still working. Say stop to interrupt.")
-            return
-        agent = self.target()
         if not agent:
             audio.earcon(audio.EARCON_ERROR)
             self.say("No Claude agent is focused in herdr.")
             return
-        self.turn_active.set()
+        if pane in self.pending:
+            self.say("It's waiting for an answer. Say yes, always, no, or an option number.")
+            return
+        if pane in self.active:
+            self.say("That agent is still working. Say stop to interrupt, or switch to another one.")
+            return
+        self.active.add(pane)
         threading.Thread(target=self.run_turn, args=(agent, text), daemon=True).start()
 
-    def run_command(self, cmd: commands.Command) -> None:
+    def run_command(self, cmd: commands.Command, agent: dict | None) -> None:
         log.info("⌘ %s %s", cmd.name, cmd.arg)
         if cmd.name == "switch":
             agent = commands.match_agent(cmd.arg, herdr.claude_agents())
@@ -148,8 +163,8 @@ class App:
             self.pinned = None
             self.say("Following the focused agent.")
         elif cmd.name == "interrupt":
-            agent = self.last_target or self.target()
             if agent:
+                self.pending.pop(agent["pane_id"], None)
                 herdr.send_keys(agent["pane_id"], "esc")
                 self.say("Stopped.")
         elif cmd.name == "quiet":
@@ -159,12 +174,15 @@ class App:
         elif cmd.name == "read_all":
             self.say(strip_markdown(self.last_reply) if self.last_reply else "There's no reply yet.")
         elif cmd.name == "status":
-            agent = self.target()
             if agent:
                 pin = "pinned" if self.pinned else "following focus"
-                self.say(f"{commands.describe(agent)}, {agent['agent_status']}, {pin}.")
+                status = f"{commands.describe(agent)}, {agent['agent_status']}, {pin}."
             else:
-                self.say("No agent selected.")
+                status = "No agent selected."
+            others = [commands.describe(herdr.get(p)) for p in self.active | set(self.pending) if p != (agent or {}).get("pane_id")]
+            if others:
+                status += " Also waiting on: " + ". ".join(others) + "."
+            self.say(status)
         elif cmd.name == "list":
             names = [commands.describe(a) for a in herdr.claude_agents()]
             self.say(f"{len(names)} agents. " + ". ".join(names))
@@ -179,7 +197,7 @@ class App:
             herdr.prompt(agent["pane_id"], text, self.turn_timeout_ms)
         except herdr.HerdrError as e:
             if e.code != "agent_blocked":
-                self.turn_active.clear()
+                self.active.discard(agent["pane_id"])
                 log.error("prompt failed: %s", e)
                 self.say(f"Sending to Claude failed: {e.code.replace('_', ' ')}.")
                 return
@@ -195,7 +213,7 @@ class App:
         except Exception as e:
             log.exception("turn failed")
             self.say(f"Something went wrong: {e}")
-        self.turn_active.clear()
+        self.active.discard(agent["pane_id"])
 
     def speak_reply(self, agent: dict, path: Path | None, offset: int) -> None:
         if path is None:
@@ -205,23 +223,21 @@ class App:
         else:
             texts = transcript.wait_for_reply(path, offset)
         if not texts:
-            self.say("Claude finished, but I couldn't find a reply.")
+            self.say(f"{self.label(agent)}Claude finished, but I couldn't find a reply.")
             return
         self.last_reply = "\n\n".join(texts)
-        self.say(self.speakable.reply(self.last_reply))
+        spoken = self.label(agent) + self.speakable.reply(self.last_reply)
+        # Free the agent before speaking so you can follow up while the reply is still playing.
+        self.active.discard(agent["pane_id"])
+        self.say(spoken)
 
     def announce_dialog(self, agent: dict, path: Path | None, offset: int) -> None:
         screen = herdr.read(agent["pane_id"], "visible")
-        self.pending = PendingDialog(agent, commands.dialog_options(screen), path, offset)
-        self.say(self.speakable.dialog(screen))
+        self.pending[agent["pane_id"]] = PendingDialog(agent, commands.dialog_options(screen), path, offset)
+        self.say(self.label(agent) + self.speakable.dialog(screen))
 
-    def answer_dialog(self, text: str) -> None:
-        pending = self.pending
-        keys = commands.answer_keys(text, pending.options)
-        if keys is None:
-            self.say("Please say yes, always, no, or an option number.")
-            return
-        self.pending = None
+    def answer_dialog(self, pane: str, keys: list[str]) -> None:
+        pending = self.pending.pop(pane)
         log.info("⌨ %s", " ".join(keys))
         herdr.send_keys(pending.agent["pane_id"], *keys)
 
