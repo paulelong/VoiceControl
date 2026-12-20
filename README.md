@@ -13,6 +13,14 @@ uv sync            # installs Python 3.12 and the dependencies
 .\run.ps1          # first run downloads the Whisper model (~1.6 GB) and Kokoro (~330 MB)
 ```
 
+### Start automatically with herdr
+
+```powershell
+herdr plugin link C:\path\to\VoiceControl\herdr-plugin
+```
+
+The plugin's startup hook runs `herdr-plugin\start-voice.ps1` each time herdr starts or restores its session. It starts the bridge in the pane labeled `voice` and creates a `voice` workspace if that pane doesn't exist. If the bridge is already running, it does nothing. To turn this off, run `herdr plugin disable voicecontrol`.
+
 Run it in its own herdr pane so you can see what was heard and said. When that pane is focused, the bridge keeps talking to the last agent you used.
 
 ## Using it

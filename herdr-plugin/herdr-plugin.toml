@@ -1,0 +1,9 @@
+id = "voicecontrol"
+name = "VoiceControl"
+version = "0.1.0"
+min_herdr_version = "0.9.0"
+platforms = ["windows"]
+
+# Start the voice bridge whenever herdr starts or restores its session.
+[[startup]]
+command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "start-voice.ps1"]
