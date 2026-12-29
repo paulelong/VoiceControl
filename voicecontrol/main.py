@@ -11,7 +11,7 @@ from pathlib import Path
 
 from pynput import keyboard
 
-from . import audio, commands, config, herdr, transcript, voices
+from . import audio, commands, config, herdr, transcript, voices, wake
 from .speakable import Speakable, strip_markdown
 from .stt import Transcriber
 from .tts import Speaker
@@ -51,9 +51,17 @@ class App:
         names = cfg["hotkey"]["push_to_talk"]
         self.ptt_keys = {parse_key(n) for n in ([names] if isinstance(names, str) else names)}
 
+        # (samples, hands_free) from push-to-talk or the wake-word listener.
         self.utterances: queue.Queue = queue.Queue()
         self.recording = False
         self.speak_lock = threading.Lock()
+        self.wake_cfg = cfg["wake"]
+        self.speaking = False
+        self.echo_until = 0.0  # keep the hands-free mic shut briefly after speech ends
+        self.armed_until = 0.0  # after a bare "Hey Kramer", the next utterance is the request
+        self.listener = None
+        if self.wake_cfg["enabled"]:
+            self.listener = wake.Listener(self.wake_cfg, lambda s: self.utterances.put((s, True)), self.mic_paused)
         # Turns run per agent, so a long task in one pane doesn't block talking to another.
         self.active: set[str] = set()
         self.pending: dict[str, PendingDialog] = {}
@@ -79,8 +87,12 @@ class App:
         if key not in self.ptt_keys or not self.recording:
             return
         self.recording = False
-        self.utterances.put(self.recorder.stop())
+        self.utterances.put((self.recorder.stop(), False))
         self.player.earcon(audio.EARCON_STOP)
+
+    def mic_paused(self) -> bool:
+        """Hands-free listening ignores push-to-talk and the bridge's own speech and beeps."""
+        return self.recording or self.speaking or self.player.busy or time.monotonic() < self.echo_until
 
     # --- speech -----------------------------------------------------------------------
 
@@ -93,7 +105,12 @@ class App:
                 time.sleep(0.1)
             log.info("🔊 %s%s", f"[{voice}] " if voice else "", text)
             self.last_spoken, self.last_voice = text, voice
-            self.speaker.say(text, voice)
+            self.speaking = True
+            try:
+                self.speaker.say(text, voice)
+            finally:
+                self.speaking = False
+                self.echo_until = time.monotonic() + 0.6
 
     def voice_of(self, agent: dict) -> str | None:
         return self.voices.voice_for(agent, herdr.claude_agents()) if self.voices else None
@@ -128,10 +145,14 @@ class App:
 
     # --- utterance handling -------------------------------------------------------------
 
-    def handle(self, samples) -> None:
+    def handle(self, samples, hands_free: bool) -> None:
         text = self.stt.transcribe(samples)
         if not text:
             return
+        if hands_free:
+            text = self.accept_hands_free(text)
+            if not text:
+                return
         log.info("🎤 %s", text)
 
         agent = self.target()
@@ -154,6 +175,24 @@ class App:
             return
         self.active.add(pane)
         threading.Thread(target=self.run_turn, args=(agent, text), daemon=True).start()
+
+    def accept_hands_free(self, text: str) -> str | None:
+        """Return the request if this utterance was meant for us, else None (room speech is dropped)."""
+        if time.monotonic() < self.armed_until:
+            self.armed_until = 0.0
+        else:
+            rest = wake.strip_wake(text, self.wake_cfg["phrases"])
+            if rest is None:
+                log.debug("ignored: %s", text)
+                return None
+            if not rest:
+                log.info("👂 listening")
+                self.player.earcon(audio.EARCON_START)
+                self.armed_until = time.monotonic() + self.wake_cfg["follow_up_s"]
+                return None
+            text = rest
+        self.player.earcon(audio.EARCON_STOP)
+        return text
 
     def run_command(self, cmd: commands.Command, agent: dict | None) -> None:
         log.info("⌘ %s %s", cmd.name, cmd.arg)
@@ -280,15 +319,18 @@ class App:
     def run(self) -> None:
         listener = keyboard.Listener(on_press=self.on_press, on_release=self.on_release, daemon=True)
         listener.start()
+        if self.listener:
+            self.listener.start()
+            log.info("Listening for %s.", " or ".join(f'"{p}"' for p in self.wake_cfg["phrases"]))
         log.info("Ready. Hold %s to talk.", " or ".join(map(str, self.ptt_keys)))
         self.say("Voice control ready.")
         while True:
             try:
-                samples = self.utterances.get(timeout=0.5)
+                samples, hands_free = self.utterances.get(timeout=0.5)
             except queue.Empty:
                 continue
             try:
-                self.handle(samples)
+                self.handle(samples, hands_free)
             except Exception as e:
                 log.exception("handling failed")
                 self.say(f"Error: {e}")

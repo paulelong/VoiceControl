@@ -18,6 +18,14 @@ DEFAULTS = {
     "voices": {},
     "speech": {"summarize": True, "summary_model": "haiku", "max_sentences": 3, "summary_timeout_s": 30},
     "agent": {"turn_timeout_ms": 1_800_000},
+    "wake": {
+        "enabled": True,
+        "phrases": ["hey kramer"],
+        "follow_up_s": 8,
+        "threshold": 0.5,
+        "end_silence_ms": 800,
+        "max_utterance_s": 30,
+    },
 }
 
 

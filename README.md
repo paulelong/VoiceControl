@@ -27,6 +27,8 @@ Run it in its own herdr pane so you can see what was heard and said. When that p
 
 Hold **Right Alt** (configurable in `config.toml`), speak, release. A rising beep means recording started and a falling beep means it stopped. Press the key while it's talking to cut it off.
 
+Or go hands-free: say **"Hey Kramer, …"** with your request in one breath, or say "Hey Kramer", wait for the rising beep, then speak. A falling beep means the request was accepted. The mic is always on, but speech is split up by Silero VAD and transcribed locally, and anything that doesn't start with the wake phrase is thrown away. Listening pauses while the bridge is talking so it doesn't hear itself, so use the hotkey to interrupt a reply. Change the phrase or turn this off in the `[wake]` section of `config.toml`.
+
 | Say | Does |
 |---|---|
 | *anything else* | Sent to Claude as a prompt |

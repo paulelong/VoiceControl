@@ -16,7 +16,7 @@ device = "cuda"          # "cuda" or "cpu" (falls back to cpu automatically if C
 compute_type = "float16" # "int8" on cpu
 language = "en"
 # Words Whisper should expect: project names, gear, jargon.
-vocabulary = "Claude, herdr, StudioStreamer, StudioBuild, HomeNetwork, PreSonus, StudioLive, RME, Soundcraft, Netgear, AVB, Dante"
+vocabulary = "Hey Kramer, Claude, herdr, StudioStreamer, StudioBuild, HomeNetwork, PreSonus, StudioLive, RME, Soundcraft, Netgear, AVB, Dante"
 
 [tts]
 voice = "af_heart"   # the bridge's own voice (status, errors)
@@ -41,3 +41,13 @@ summary_timeout_s = 30
 [agent]
 # Longest a single turn may run before we stop waiting (ms).
 turn_timeout_ms = 1800000
+
+[wake]
+# Hands-free: say "Hey Kramer, <request>", or "Hey Kramer", wait for the beep, then speak.
+# Push-to-talk keeps working. Listening pauses while the bridge is talking so it doesn't hear itself.
+enabled = true
+phrases = ["hey kramer"]
+follow_up_s = 8        # after a bare "Hey Kramer", how long to wait for the request
+threshold = 0.5        # Silero speech probability (raise if room noise triggers it)
+end_silence_ms = 800   # silence that ends an utterance
+max_utterance_s = 30

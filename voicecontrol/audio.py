@@ -104,6 +104,10 @@ class Player:
                 self._cond.wait(0.05)
         return not self._stopped.is_set()
 
+    @property
+    def busy(self) -> bool:
+        return self._buffer.size > 0
+
     def earcon(self, samples: np.ndarray) -> None:
         """Short cue; doesn't block and ignores the stopped state."""
         self._enqueue(samples, self.RATE)
