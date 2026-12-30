@@ -151,8 +151,12 @@ class App:
             return
         if hands_free:
             text = self.accept_hands_free(text)
-            if not text:
-                return
+        elif self.listener:
+            # Saying the wake phrase out of habit while holding the key shouldn't reach Claude.
+            rest = wake.strip_wake(text, self.wake_cfg["phrases"])
+            text = text if rest is None else rest
+        if not text:
+            return
         log.info("🎤 %s", text)
 
         agent = self.target()
