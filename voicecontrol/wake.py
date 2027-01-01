@@ -5,6 +5,7 @@ import logging
 import queue
 import re
 import threading
+import time
 from typing import Callable
 
 import numpy as np
@@ -59,6 +60,16 @@ class Listener:
         self._raw.put(indata[:, 0].copy())
 
     def _run(self) -> None:
+        # A device reset (driver reload, another app reconfiguring the mic) can leave the stream
+        # open but silent forever, so reopen it whenever audio stops arriving.
+        while True:
+            try:
+                self._listen()
+            except Exception as e:
+                log.warning("hands-free mic failed (%s); retrying", e)
+                time.sleep(2)
+
+    def _listen(self) -> None:
         rate = int(sd.query_devices(sd.default.device[0], "input")["default_samplerate"])
         pre_roll = collections.deque(maxlen=10)  # ~320 ms before speech starts
         speech: list[np.ndarray] = []
@@ -66,7 +77,11 @@ class Listener:
         pending = np.zeros(0, dtype=np.float32)
         with sd.InputStream(samplerate=rate, channels=1, dtype="float32", callback=self._callback):
             while True:
-                block = self._raw.get()
+                try:
+                    block = self._raw.get(timeout=2)
+                except queue.Empty:
+                    log.warning("hands-free mic stopped delivering audio; reopening")
+                    return
                 if self.paused():
                     pending, speech, silent = np.zeros(0, dtype=np.float32), [], 0
                     pre_roll.clear()

@@ -187,7 +187,7 @@ class App:
         else:
             rest = wake.strip_wake(text, self.wake_cfg["phrases"])
             if rest is None:
-                log.debug("ignored: %s", text)
+                log.info("· heard speech without the wake phrase")
                 return None
             if not rest:
                 log.info("👂 listening")
