@@ -187,7 +187,9 @@ class App:
         else:
             rest = wake.strip_wake(text, self.wake_cfg["phrases"])
             if rest is None:
-                log.info("· heard speech without the wake phrase")
+                # Show short utterances: they're usually a misheard wake phrase worth seeing.
+                shown = f": {text}" if len(text.split()) <= 4 else ""
+                log.info("· heard speech without the wake phrase%s", shown)
                 return None
             if not rest:
                 log.info("👂 listening")

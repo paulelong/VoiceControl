@@ -117,4 +117,10 @@ def strip_wake(text: str, phrases: list[str], min_score: float = 80) -> str | No
         heard = " ".join(w for w, _ in words[:n])
         if fuzz.ratio(heard, phrase.lower()) >= min_score:
             return text[words[n - 1][1]:].lstrip(" ,.!?;:-")
+    # Whisper often mangles or drops the "hey" ("A Kramer.", "Okay, Kramer", "Kramer,"):
+    # accept the name itself among the first few words.
+    names = {phrase.split()[-1].lower() for phrase in phrases}
+    for word, end in words[:3]:
+        if any(fuzz.ratio(word, name) >= min_score for name in names):
+            return text[end:].lstrip(" ,.!?;:-")
     return None
