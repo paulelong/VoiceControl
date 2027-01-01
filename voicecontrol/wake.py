@@ -117,10 +117,15 @@ def strip_wake(text: str, phrases: list[str], min_score: float = 80) -> str | No
         heard = " ".join(w for w, _ in words[:n])
         if fuzz.ratio(heard, phrase.lower()) >= min_score:
             return text[words[n - 1][1]:].lstrip(" ,.!?;:-")
-    # Whisper often mangles or drops the "hey" ("A Kramer.", "Okay, Kramer", "Kramer,"):
-    # accept the name itself among the first few words.
+    # Whisper often mangles or drops the "hey" in a short clip ("A Kramer.", "Kramer."). Accept the
+    # bare name only when it's nearly all that was said: a song lyric with the name in it shouldn't.
     names = {phrase.split()[-1].lower() for phrase in phrases}
-    for word, end in words[:3]:
-        if any(fuzz.ratio(word, name) >= min_score for name in names):
-            return text[end:].lstrip(" ,.!?;:-")
+    if len(words) <= 2 and any(fuzz.ratio(words[-1][0], name) >= min_score for name in names):
+        return ""
     return None
+
+
+def is_only_wake(text: str, phrases: list[str], min_score: float = 80) -> bool:
+    """"Kramer, Kramer, Kramer" (say, from a song) has nothing left to send once the names are gone."""
+    names = {w.lower() for phrase in phrases for w in phrase.split()}
+    return all(any(fuzz.ratio(w, n) >= min_score for n in names) for w in _WORD.findall(text.lower()))

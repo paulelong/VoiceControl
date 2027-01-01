@@ -186,6 +186,9 @@ class App:
             self.armed_until = 0.0
         else:
             rest = wake.strip_wake(text, self.wake_cfg["phrases"])
+            if rest and wake.is_only_wake(rest, self.wake_cfg["phrases"]):
+                log.info("· ignored a repeated wake phrase (music?): %s", text)
+                return None
             if rest is None:
                 # Show short utterances: they're usually a misheard wake phrase worth seeing.
                 shown = f": {text}" if len(text.split()) <= 4 else ""
